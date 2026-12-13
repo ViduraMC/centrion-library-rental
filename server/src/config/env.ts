@@ -4,6 +4,9 @@ import { z } from 'zod';
 const ENV_FILE = new URL('../../.env', import.meta.url);
 const PLACEHOLDER_PREFIX = 'change-me';
 
+/** True when a secret still has its value from .env.example. */
+export const isExampleSecret = (secret: string): boolean => secret.startsWith(PLACEHOLDER_PREFIX);
+
 const positiveInt = z.coerce.number().int().positive();
 const requiredString = z.string().trim().min(1);
 
@@ -55,10 +58,10 @@ const envSchema = z
     path: ['RENTAL_FEE_MIN_CENTS'],
     message: 'must not exceed RENTAL_FEE_MAX_CENTS',
   })
-  .refine(
-    (env) => env.NODE_ENV !== 'production' || !env.JWT_SECRET.startsWith(PLACEHOLDER_PREFIX),
-    { path: ['JWT_SECRET'], message: 'must be changed from the example value in production' },
-  );
+  .refine((env) => env.NODE_ENV !== 'production' || !isExampleSecret(env.JWT_SECRET), {
+    path: ['JWT_SECRET'],
+    message: 'must be changed from the example value in production',
+  });
 
 export type Env = z.infer<typeof envSchema>;
 
