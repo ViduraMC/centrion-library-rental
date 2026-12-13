@@ -6,7 +6,7 @@
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { connectDatabase, disconnectDatabase } from '../src/config/database.js';
-import { env, parseEnv } from '../src/config/env.js';
+import { env, isExampleSecret, parseEnv } from '../src/config/env.js';
 import { ROLES } from '../src/constants/index.js';
 import { Book } from '../src/models/Book.js';
 import { BookCopy } from '../src/models/BookCopy.js';
@@ -25,7 +25,10 @@ const adminEnvSchema = z
   .object({
     ADMIN_NAME: registerSchema.shape.name,
     ADMIN_EMAIL: registerSchema.shape.email,
-    ADMIN_PASSWORD: registerSchema.shape.password,
+    ADMIN_PASSWORD: registerSchema.shape.password.refine(
+      (password) => env.NODE_ENV !== 'production' || !isExampleSecret(password),
+      'must be changed from the example value in production',
+    ),
   })
   .transform((admin) => ({
     name: admin.ADMIN_NAME,
