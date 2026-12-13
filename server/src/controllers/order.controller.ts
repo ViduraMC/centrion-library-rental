@@ -7,7 +7,7 @@ import { sendSuccess } from '../utils/response.js';
 import type { IdParams, PaginationQuery } from '../validation/common.js';
 
 export const checkout: RequestHandler = async (req, res) => {
-  const order = await orderService.placeOrder(currentUser(req).id);
+  const order = await orderService.checkout(currentUser(req));
   sendSuccess(res, order, { status: HTTP_STATUS.CREATED });
 };
 

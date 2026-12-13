@@ -8,6 +8,8 @@ import { Order, type OrderItemRecord, type OrderRecord } from '../models/Order.j
 import { AppError, notFound } from '../utils/AppError.js';
 import { buildPageMeta } from '../utils/response.js';
 import type { PaginationQuery } from '../validation/common.js';
+import type { PublicUser } from './auth.service.js';
+import { sendRentalConfirmation } from './email.service.js';
 
 export interface OrderView {
   id: string;
@@ -136,7 +138,7 @@ const rentCopies = async (
  * If two customers try to take the same copy, MongoDB aborts one transaction with a write conflict
  * and runs it again. The second run sees the copy as rented, so a copy is never rented twice.
  */
-export const placeOrder = async (userId: string): Promise<OrderView> => {
+const placeOrder = async (userId: string): Promise<OrderView> => {
   const order = await mongoose.connection.transaction(async (session) => {
     const orderId = new Types.ObjectId();
     const cartItems = await takeCartItems(userId, session);
@@ -154,6 +156,14 @@ export const placeOrder = async (userId: string): Promise<OrderView> => {
     }).save({ session });
   });
   return toOrderView(order);
+};
+
+/** Places the order and emails a confirmation. */
+export const checkout = async (user: PublicUser): Promise<OrderView> => {
+  const order = await placeOrder(user.id);
+  // Not awaited: the customer should not have to wait for a slow mail server.
+  void sendRentalConfirmation(user, order);
+  return order;
 };
 
 export const listOrders = async (userId: string, { page, limit }: PaginationQuery) => {
