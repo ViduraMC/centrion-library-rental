@@ -140,7 +140,7 @@ describe('confirmation email', () => {
     const message = vi.mocked(mailer.sendMail).mock.calls[0]?.[0];
     expect(message?.to).toEqual({ name: 'Nimal Perera', address: 'nimal@example.com' });
 
-    const dateFormat = new Intl.DateTimeFormat('en-LK', {
+    const dateFormat = new Intl.DateTimeFormat('en-GB', {
       dateStyle: 'long',
       timeZone: 'Asia/Colombo',
     });

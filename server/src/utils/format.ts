@@ -1,6 +1,6 @@
 import { env } from '../config/env.js';
 
-const LOCALE = 'en-LK';
+const LOCALE = 'en-GB';
 const CENTS_PER_UNIT = 100;
 
 /** Example: LKR 250.00 */
