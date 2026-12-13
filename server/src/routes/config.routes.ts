@@ -13,5 +13,6 @@ configRouter.get('/', (_req, res) => {
     currency: env.CURRENCY,
     rentalDays: env.RENTAL_DAYS,
     maxQuantityPerLine: env.MAX_QUANTITY_PER_LINE,
+    maxCartLines: env.MAX_CART_LINES,
   });
 });
