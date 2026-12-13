@@ -1,6 +1,7 @@
 /**
  * Creates the admin account and the demo catalogue.
- * Running it again changes nothing. Use --reset to delete the catalogue and start over.
+ * Running it again changes nothing. Use --reset to delete the catalogue, carts and
+ * orders and start over.
  */
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
@@ -9,6 +10,8 @@ import { env, parseEnv } from '../src/config/env.js';
 import { ROLES } from '../src/constants/index.js';
 import { Book } from '../src/models/Book.js';
 import { BookCopy } from '../src/models/BookCopy.js';
+import { Cart } from '../src/models/Cart.js';
+import { Order } from '../src/models/Order.js';
 import { User } from '../src/models/User.js';
 import { hashPassword } from '../src/services/auth.service.js';
 import { createBook } from '../src/services/book.service.js';
@@ -46,8 +49,15 @@ const seedAdmin = async (): Promise<void> => {
 };
 
 const resetCatalogue = async (): Promise<void> => {
-  await Promise.all([Book.deleteMany(), BookCopy.deleteMany(), deleteAllCovers()]);
-  console.info('Existing catalogue deleted');
+  // Carts and orders point at books and copies, so they have to go too.
+  await Promise.all([
+    Book.deleteMany(),
+    BookCopy.deleteMany(),
+    Cart.deleteMany(),
+    Order.deleteMany(),
+    deleteAllCovers(),
+  ]);
+  console.info('Existing catalogue, carts and orders deleted');
 };
 
 const seedCatalogue = async (): Promise<void> => {
@@ -79,7 +89,7 @@ const seed = async (): Promise<void> => {
 
   await connectDatabase(env.MONGO_URI);
   // Creates the collections and indexes first, because the book transaction relies on them.
-  await Promise.all([User.init(), Book.init(), BookCopy.init()]);
+  await Promise.all([User, Book, BookCopy, Cart, Order].map((model) => model.init()));
   await seedAdmin();
   if (shouldReset) await resetCatalogue();
   await seedCatalogue();

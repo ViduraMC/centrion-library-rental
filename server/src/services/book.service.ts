@@ -161,7 +161,7 @@ export const createBook = async (
   return getBook(bookId.toString());
 };
 
-/** Every copy of a book, with who has it and under which order. For library staff only. */
+/** Every copy of a book, with who has it and when it is due. For library staff only. */
 export const listCopies = async (bookId: string) => {
   if (!(await Book.exists({ _id: bookId }))) throw notFound('Book');
   const copies = await BookCopy.find({ book: bookId })
@@ -170,6 +170,7 @@ export const listCopies = async (bookId: string) => {
       'borrower',
       'name email',
     )
+    .populate<{ order: { _id: Types.ObjectId; dueDate: Date } | null }>('order', 'dueDate')
     .lean();
 
   return copies.map(({ _id, barcode, format, status, borrower, order }) => ({
@@ -182,6 +183,7 @@ export const listCopies = async (bookId: string) => {
       name: borrower.name,
       email: borrower.email,
     },
-    orderId: order?.toString() ?? null,
+    orderId: order?._id.toString() ?? null,
+    dueDate: order?.dueDate ?? null,
   }));
 };
