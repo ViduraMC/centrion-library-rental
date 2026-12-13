@@ -1,6 +1,7 @@
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
+import { mailer } from '../src/config/mailer.js';
 import type { Format } from '../src/constants/index.js';
 import { BookCopy } from '../src/models/BookCopy.js';
 import { Order } from '../src/models/Order.js';
@@ -120,6 +121,52 @@ describe('POST /api/orders', () => {
 
     expect(responses.map(({ status }) => status).sort()).toEqual([201, 409]);
     expect(await Order.countDocuments()).toBe(1);
+  });
+});
+
+describe('confirmation email', () => {
+  const checkOut = async () => {
+    const agent = await signUp(app);
+    const { id } = await addBook({ title: 'Salt & <Pepper>' });
+    await addToCart(agent, id, 2);
+    return orderOf(await agent.post('/api/orders').expect(201));
+  };
+
+  it('contains the summary, order id, rental date and due date', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const order = await checkOut();
+
+    await vi.waitFor(() => expect(mailer.sendMail).toHaveBeenCalledOnce());
+    const message = vi.mocked(mailer.sendMail).mock.calls[0]?.[0];
+    expect(message?.to).toEqual({ name: 'Nimal Perera', address: 'nimal@example.com' });
+
+    const dateFormat = new Intl.DateTimeFormat('en-LK', {
+      dateStyle: 'long',
+      timeZone: 'Asia/Colombo',
+    });
+    for (const part of [
+      'Salt & <Pepper>',
+      '(Paperback) x 2',
+      'Total fee: LKR 500.00',
+      `Order ID: ${order.id}`,
+      `Rental date: ${dateFormat.format(new Date(order.orderDate))}`,
+      `Due date: ${dateFormat.format(new Date(order.dueDate))}`,
+    ]) {
+      expect(message?.text).toContain(part);
+    }
+    expect(message?.html).toContain('Salt &amp; &lt;Pepper&gt;');
+  });
+
+  it('does not fail the order when the email cannot be sent', async () => {
+    const logError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.mocked(mailer.sendMail).mockRejectedValueOnce(new Error('SMTP is down'));
+
+    const order = await checkOut();
+
+    expect(await Order.countDocuments({ _id: order.id })).toBe(1);
+    await vi.waitFor(() =>
+      expect(logError).toHaveBeenCalledWith(expect.stringContaining(order.id), expect.any(Error)),
+    );
   });
 });
 

@@ -20,6 +20,11 @@ export default defineConfig(
     languageOptions: { globals: globals.node },
   },
   {
+    files: ['server/tests/**/*.ts'],
+    // Passing a mocked method to expect() is safe, and the usual way to check its calls.
+    rules: { '@typescript-eslint/unbound-method': 'off' },
+  },
+  {
     files: ['client/**/*.{ts,tsx}'],
     extends: [reactHooks.configs.flat.recommended],
     languageOptions: { globals: globals.browser },
