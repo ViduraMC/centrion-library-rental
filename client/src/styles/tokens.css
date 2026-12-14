@@ -1,0 +1,58 @@
+:root {
+  --color-page: #f6f8f7;
+  --color-surface: #ffffff;
+  --color-subtle: #eef2f0;
+  --color-border: #dbe2df;
+  --color-border-strong: #87958f;
+  --color-text: #17211d;
+  --color-muted: #55635d;
+  --color-action: #1d5c4d;
+  --color-action-hover: #154639;
+  --color-action-subtle: #e3efea;
+  --color-on-action: #ffffff;
+  --color-danger: #a3211f;
+  --color-danger-hover: #821816;
+
+  --color-positive-text: #0b4a2c;
+  --color-positive-subtle: #dcf3e5;
+  --color-warning-text: #7a4100;
+  --color-warning-subtle: #fdf0d5;
+  --color-negative-text: #831c1e;
+  --color-negative-subtle: #ffe9e7;
+
+  --font-body: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --text-small: 0.875rem;
+  --text-body: 1rem;
+  --text-section: 1.125rem;
+  --text-title: 1.625rem;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+
+  --radius-small: 6px;
+  --radius-control: 10px;
+  --radius-card: 14px;
+  --control-height: 2.75rem;
+  --page-width: 76rem;
+  --header-height: 4rem;
+  --shadow-overlay: 0 12px 32px rgb(23 33 29 / 18%);
+  --layer-header: 10;
+  --layer-menu: 20;
+  --layer-toast: 30;
+
+  --duration-fast: 140ms;
+  --duration-page: 240ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0.01ms;
+    --duration-page: 0.01ms;
+  }
+}
