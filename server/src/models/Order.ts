@@ -19,6 +19,8 @@ const orderItemSchema = new Schema(
 const orderSchema = new Schema(
   {
     user: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    // How the library reaches the customer about this rental.
+    contactPhone: { type: String, required: true },
     items: { type: [orderItemSchema], required: true },
     totalFeeCents: { type: Number, required: true, min: 1 },
     currency: { type: String, required: true },
@@ -29,6 +31,8 @@ const orderSchema = new Schema(
 );
 
 orderSchema.index({ user: 1, orderDate: -1 });
+orderSchema.index({ orderDate: -1 });
+orderSchema.index({ dueDate: 1 });
 
 export type OrderItemRecord = InferSchemaType<typeof orderItemSchema>;
 export type OrderRecord = InferSchemaType<typeof orderSchema> & { _id: Types.ObjectId };

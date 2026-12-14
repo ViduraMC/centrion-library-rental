@@ -2,13 +2,11 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { mailer } from '../src/config/mailer.js';
-import type { Format } from '../src/constants/index.js';
 import { BookCopy } from '../src/models/BookCopy.js';
 import { Order } from '../src/models/Order.js';
 import { User } from '../src/models/User.js';
 import type { CartView } from '../src/services/cart.service.js';
-import type { OrderView } from '../src/services/order.service.js';
-import { signUp } from './helpers/auth.js';
+import { addToCart, CHECKOUT, orderOf, signUp } from './helpers/auth.js';
 import { addBook } from './helpers/books.js';
 
 const app = createApp();
@@ -16,19 +14,14 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 type Agent = Awaited<ReturnType<typeof signUp>>;
 
-const addToCart = (agent: Agent, bookId: string, quantity = 1, format: Format = 'Paperback') =>
-  agent.post('/api/cart/items').send({ bookId, format, quantity }).expect(200);
-
 const cartSize = async (agent: Agent) => {
   const response = await agent.get('/api/cart').expect(200);
   return (response.body as { data: CartView }).data.items.length;
 };
 
-const orderOf = (response: { body: unknown }) => (response.body as { data: OrderView }).data;
-
 describe('POST /api/orders', () => {
   it('requires a login', async () => {
-    await request(app).post('/api/orders').expect(401);
+    await request(app).post('/api/orders').send(CHECKOUT).expect(401);
   });
 
   it('saves the order, marks the exact copies as rented and empties the cart', async () => {
@@ -42,7 +35,7 @@ describe('POST /api/orders', () => {
     await addToCart(agent, novel.id, 2);
     await addToCart(agent, textbook.id, 1, 'Hardcover');
 
-    const order = orderOf(await agent.post('/api/orders').expect(201));
+    const order = orderOf(await agent.post('/api/orders').send(CHECKOUT).expect(201));
 
     expect(order).toMatchObject({
       totalFeeCents: 90_000,
@@ -67,9 +60,28 @@ describe('POST /api/orders', () => {
     expect(await cartSize(agent)).toBe(0);
   });
 
+  it('needs a valid phone number and the accepted terms', async () => {
+    const agent = await signUp(app);
+    const { id } = await addBook();
+    await addToCart(agent, id);
+
+    for (const invalid of [
+      {},
+      { ...CHECKOUT, contactPhone: '12345' },
+      { ...CHECKOUT, contactPhone: 'call me maybe' },
+      { ...CHECKOUT, hasAcceptedTerms: false },
+    ]) {
+      await agent.post('/api/orders').send(invalid).expect(400);
+    }
+    expect(await cartSize(agent)).toBe(1);
+
+    const order = orderOf(await agent.post('/api/orders').send(CHECKOUT).expect(201));
+    expect(order).toMatchObject({ contactPhone: '0771234567', status: 'active' });
+  });
+
   it('rejects an empty cart', async () => {
     const agent = await signUp(app);
-    const response = await agent.post('/api/orders').expect(409);
+    const response = await agent.post('/api/orders').send(CHECKOUT).expect(409);
     expect(response.body).toMatchObject({ error: { code: 'EMPTY_CART' } });
   });
 
@@ -81,7 +93,7 @@ describe('POST /api/orders', () => {
     await addToCart(agent, soldOut.id, 2);
     await BookCopy.updateOne({ book: soldOut.id }, { status: 'rented' });
 
-    const response = await agent.post('/api/orders').expect(409);
+    const response = await agent.post('/api/orders').send(CHECKOUT).expect(409);
 
     expect(response.body).toMatchObject({
       error: {
@@ -102,7 +114,9 @@ describe('POST /api/orders', () => {
     );
     await Promise.all(agents.map((agent) => addToCart(agent, id)));
 
-    const responses = await Promise.all(agents.map((agent) => agent.post('/api/orders')));
+    const responses = await Promise.all(
+      agents.map((agent) => agent.post('/api/orders').send(CHECKOUT)),
+    );
 
     const statuses = responses.map(({ status }) => status).sort();
     expect(statuses).toEqual([201, 201, 409, 409, 409]);
@@ -117,7 +131,10 @@ describe('POST /api/orders', () => {
     const { id } = await addBook();
     await addToCart(agent, id);
 
-    const responses = await Promise.all([agent.post('/api/orders'), agent.post('/api/orders')]);
+    const responses = await Promise.all([
+      agent.post('/api/orders').send(CHECKOUT),
+      agent.post('/api/orders').send(CHECKOUT),
+    ]);
 
     expect(responses.map(({ status }) => status).sort()).toEqual([201, 409]);
     expect(await Order.countDocuments()).toBe(1);
@@ -129,7 +146,7 @@ describe('confirmation email', () => {
     const agent = await signUp(app);
     const { id } = await addBook({ title: 'Salt & <Pepper>' });
     await addToCart(agent, id, 2);
-    return orderOf(await agent.post('/api/orders').expect(201));
+    return orderOf(await agent.post('/api/orders').send(CHECKOUT).expect(201));
   };
 
   it('contains the summary, order id, rental date and due date', async () => {
@@ -176,7 +193,7 @@ describe('GET /api/orders', () => {
     const stranger = await signUp(app, 'stranger@example.com');
     const { id } = await addBook();
     await addToCart(owner, id);
-    const order = orderOf(await owner.post('/api/orders').expect(201));
+    const order = orderOf(await owner.post('/api/orders').send(CHECKOUT).expect(201));
 
     const list = await owner.get('/api/orders').expect(200);
     expect(list.body).toMatchObject({ data: [{ id: order.id }], meta: { total: 1 } });
@@ -192,7 +209,7 @@ describe('GET /api/orders', () => {
     const customer = await signUp(app, 'customer@example.com');
     const { id } = await addBook({ copies: [{ format: 'Paperback', count: 1 }] });
     await addToCart(customer, id);
-    const order = orderOf(await customer.post('/api/orders').expect(201));
+    const order = orderOf(await customer.post('/api/orders').send(CHECKOUT).expect(201));
 
     const response = await admin.get(`/api/books/${id}/copies`).expect(200);
     expect(response.body).toMatchObject({

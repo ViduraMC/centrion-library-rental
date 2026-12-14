@@ -1,18 +1,29 @@
 import mongoose, { type ClientSession, Types } from 'mongoose';
 import { env } from '../config/env.js';
-import { COPY_STATUS, ERROR_CODES, HTTP_STATUS, type Format } from '../constants/index.js';
+import {
+  COPY_STATUS,
+  ERROR_CODES,
+  HTTP_STATUS,
+  RENTAL_STATUS,
+  type Format,
+  type RentalStatus,
+} from '../constants/index.js';
 import { Book } from '../models/Book.js';
 import { BookCopy } from '../models/BookCopy.js';
 import { Cart } from '../models/Cart.js';
 import { Order, type OrderItemRecord, type OrderRecord } from '../models/Order.js';
 import { AppError, notFound } from '../utils/AppError.js';
+import { startOfDay } from '../utils/format.js';
 import { buildPageMeta } from '../utils/response.js';
 import type { PaginationQuery } from '../validation/common.js';
+import type { CheckoutInput } from '../validation/order.schemas.js';
 import type { PublicUser } from './auth.service.js';
 import { sendRentalConfirmation } from './email.service.js';
 
 export interface OrderView {
   id: string;
+  status: RentalStatus;
+  contactPhone: string;
   items: {
     bookId: string;
     title: string;
@@ -21,6 +32,8 @@ export interface OrderView {
     quantity: number;
     rentalFeeCents: number;
     barcodes: string[];
+    /** The copies of this item that have not been returned yet. */
+    barcodesOut: string[];
   }[];
   totalFeeCents: number;
   currency: string;
@@ -36,8 +49,16 @@ interface Shortage {
   available: number;
 }
 
-const toOrderView = (order: OrderRecord): OrderView => ({
+const getStatus = (dueDate: Date, copiesOut: number): RentalStatus => {
+  if (copiesOut === 0) return RENTAL_STATUS.RETURNED;
+  // A rental may be returned until the end of its due day.
+  return dueDate < startOfDay(new Date()) ? RENTAL_STATUS.OVERDUE : RENTAL_STATUS.ACTIVE;
+};
+
+const toOrderView = (order: OrderRecord, barcodesOut: Set<string>): OrderView => ({
   id: order._id.toString(),
+  status: getStatus(order.dueDate, barcodesOut.size),
+  contactPhone: order.contactPhone,
   items: order.items.map((item) => ({
     bookId: item.book.toString(),
     title: item.title,
@@ -46,12 +67,24 @@ const toOrderView = (order: OrderRecord): OrderView => ({
     quantity: item.quantity,
     rentalFeeCents: item.rentalFeeCents,
     barcodes: [...item.barcodes],
+    barcodesOut: item.barcodes.filter((barcode) => barcodesOut.has(barcode)),
   })),
   totalFeeCents: order.totalFeeCents,
   currency: order.currency,
   orderDate: order.orderDate,
   dueDate: order.dueDate,
 });
+
+/** Adds to each order which of its copies are still out. */
+export const toOrderViews = async (orders: OrderRecord[]): Promise<OrderView[]> => {
+  const copies = await BookCopy.find({ order: { $in: orders.map(({ _id }) => _id) } })
+    .select('barcode order')
+    .lean();
+  return orders.map((order) => {
+    const ownCopies = copies.filter((copy) => copy.order?.equals(order._id));
+    return toOrderView(order, new Set(ownCopies.map(({ barcode }) => barcode)));
+  });
+};
 
 const addDays = (date: Date, days: number): Date => {
   const result = new Date(date);
@@ -138,7 +171,7 @@ const rentCopies = async (
  * If two customers try to take the same copy, MongoDB aborts one transaction with a write conflict
  * and runs it again. The second run sees the copy as rented, so a copy is never rented twice.
  */
-const placeOrder = async (userId: string): Promise<OrderView> => {
+const placeOrder = async (userId: string, contactPhone: string): Promise<OrderView> => {
   const order = await mongoose.connection.transaction(async (session) => {
     const orderId = new Types.ObjectId();
     const cartItems = await takeCartItems(userId, session);
@@ -148,6 +181,7 @@ const placeOrder = async (userId: string): Promise<OrderView> => {
     return new Order({
       _id: orderId,
       user: userId,
+      contactPhone,
       items,
       totalFeeCents: items.reduce((sum, item) => sum + item.rentalFeeCents * item.quantity, 0),
       currency: env.CURRENCY,
@@ -155,12 +189,15 @@ const placeOrder = async (userId: string): Promise<OrderView> => {
       dueDate: addDays(orderDate, env.RENTAL_DAYS),
     }).save({ session });
   });
-  return toOrderView(order);
+  return toOrderView(order, new Set(order.items.flatMap(({ barcodes }) => barcodes)));
 };
 
 /** Places the order and emails a confirmation. */
-export const checkout = async (user: PublicUser): Promise<OrderView> => {
-  const order = await placeOrder(user.id);
+export const checkout = async (
+  user: PublicUser,
+  { contactPhone }: CheckoutInput,
+): Promise<OrderView> => {
+  const order = await placeOrder(user.id, contactPhone);
   // Not awaited: the customer should not have to wait for a slow mail server.
   void sendRentalConfirmation(user, order);
   return order;
@@ -176,12 +213,13 @@ export const listOrders = async (userId: string, { page, limit }: PaginationQuer
       .lean(),
     Order.countDocuments(filter),
   ]);
-  return { orders: orders.map(toOrderView), meta: buildPageMeta(page, limit, total) };
+  return { orders: await toOrderViews(orders), meta: buildPageMeta(page, limit, total) };
 };
 
 /** Finds an order of this user. Orders of other users look the same as missing ones. */
 export const getOrder = async (userId: string, orderId: string): Promise<OrderView> => {
-  const order = await Order.findOne({ _id: orderId, user: userId }).lean();
+  const orders = await Order.find({ _id: orderId, user: userId }).lean();
+  const [order] = await toOrderViews(orders);
   if (!order) throw notFound('Order');
-  return toOrderView(order);
+  return order;
 };
