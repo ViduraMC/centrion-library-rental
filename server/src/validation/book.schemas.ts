@@ -14,13 +14,15 @@ export type ListBooksQuery = z.infer<typeof listBooksSchema>;
 const text = (maxLength: number) =>
   z.string().trim().normalize().min(1, 'is required').max(maxLength);
 
+/** Copies of one format to add to a book. */
+export const addCopiesSchema = z.strictObject({
+  format: z.enum(FORMATS),
+  count: z.number().int().min(1).max(FIELD_LIMITS.COPIES_PER_FORMAT_MAX),
+});
+export type AddCopiesInput = z.infer<typeof addCopiesSchema>;
+
 const copiesSchema = z
-  .array(
-    z.strictObject({
-      format: z.enum(FORMATS),
-      count: z.number().int().min(1).max(FIELD_LIMITS.COPIES_PER_FORMAT_MAX),
-    }),
-  )
+  .array(addCopiesSchema)
   .min(1, 'must contain at least one format')
   .refine(
     (copies) => new Set(copies.map(({ format }) => format)).size === copies.length,
@@ -51,3 +53,7 @@ export const createBookSchema = z.strictObject({
   copies: z.string().transform(parseJson).pipe(copiesSchema),
 });
 export type CreateBookInput = z.infer<typeof createBookSchema>;
+
+/** Copies have their own routes, because each one may be out with a customer. */
+export const updateBookSchema = createBookSchema.omit({ copies: true });
+export type UpdateBookInput = z.infer<typeof updateBookSchema>;

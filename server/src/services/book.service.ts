@@ -2,17 +2,25 @@ import mongoose, { type Types } from 'mongoose';
 import {
   AVAILABILITY,
   COPY_STATUS,
+  ERROR_CODES,
   FORMATS,
+  HTTP_STATUS,
   type Category,
   type Format,
 } from '../constants/index.js';
 import { Book, type BookRecord } from '../models/Book.js';
 import { BookCopy } from '../models/BookCopy.js';
-import { notFound } from '../utils/AppError.js';
+import { Cart } from '../models/Cart.js';
+import { AppError, notFound } from '../utils/AppError.js';
 import { createBarcode } from '../utils/barcode.js';
 import { escapeRegex } from '../utils/escapeRegex.js';
 import { buildPageMeta } from '../utils/response.js';
-import type { CreateBookInput, ListBooksQuery } from '../validation/book.schemas.js';
+import type {
+  AddCopiesInput,
+  CreateBookInput,
+  ListBooksQuery,
+  UpdateBookInput,
+} from '../validation/book.schemas.js';
 import { deleteCover, saveCover } from './cover.service.js';
 
 export interface FormatStock {
@@ -131,10 +139,18 @@ export const getBook = async (id: string): Promise<BookView> => {
   return toBookView(book, stock.get(id));
 };
 
+interface CoverFile {
+  buffer: Buffer;
+  originalname: string;
+}
+
+const buildCopies = (book: Types.ObjectId | string, { format, count }: AddCopiesInput) =>
+  Array.from({ length: count }, () => ({ book, format, barcode: createBarcode(format) }));
+
 /** Saves the cover, the book and one record per copy. */
 export const createBook = async (
   { copies, ...fields }: CreateBookInput,
-  cover: { buffer: Buffer; originalname: string },
+  cover: CoverFile,
 ): Promise<BookView> => {
   const coverImageId = await saveCover(cover.buffer, cover.originalname);
   const bookId = new mongoose.Types.ObjectId();
@@ -143,13 +159,7 @@ export const createBook = async (
     await mongoose.connection.transaction(async (session) => {
       await Book.create([{ _id: bookId, ...fields, coverImageId }], { session });
       await BookCopy.insertMany(
-        copies.flatMap(({ format, count }) =>
-          Array.from({ length: count }, () => ({
-            book: bookId,
-            format,
-            barcode: createBarcode(format),
-          })),
-        ),
+        copies.flatMap((entry) => buildCopies(bookId, entry)),
         { session },
       );
     });
@@ -159,6 +169,65 @@ export const createBook = async (
     throw error;
   }
   return getBook(bookId.toString());
+};
+
+/** Changes the details of a book. Without a new cover the current one stays. */
+export const updateBook = async (
+  id: string,
+  fields: UpdateBookInput,
+  cover?: CoverFile,
+): Promise<BookView> => {
+  const coverImageId = cover && (await saveCover(cover.buffer, cover.originalname));
+  const previous = await Book.findByIdAndUpdate(id, {
+    ...fields,
+    ...(coverImageId && { coverImageId }),
+  }).lean();
+
+  if (!previous) {
+    if (coverImageId) await deleteCover(coverImageId);
+    throw notFound('Book');
+  }
+  if (coverImageId) await deleteCover(previous.coverImageId);
+  return getBook(id);
+};
+
+const copyIsOut = (message: string) =>
+  new AppError(HTTP_STATUS.CONFLICT, ERROR_CODES.CONFLICT, message);
+
+/**
+ * Removes a book with its copies and cover, and takes it out of every cart. Past orders keep their
+ * own copy of the title and fee. A book that a customer still has cannot be deleted.
+ */
+export const deleteBook = async (id: string): Promise<void> => {
+  const book = await mongoose.connection.transaction(async (session) => {
+    const deleted = await Book.findByIdAndDelete(id, { session }).lean();
+    if (!deleted) throw notFound('Book');
+    if (await BookCopy.exists({ book: id, status: COPY_STATUS.RENTED }).session(session)) {
+      throw copyIsOut('This book cannot be deleted while customers still have copies of it');
+    }
+    await BookCopy.deleteMany({ book: id }, { session });
+    await Cart.updateMany(
+      { 'items.book': id },
+      { $pull: { items: { book: id } }, $inc: { __v: 1 } },
+      { session },
+    );
+    return deleted;
+  });
+  await deleteCover(book.coverImageId);
+};
+
+export const addCopies = async (bookId: string, input: AddCopiesInput): Promise<void> => {
+  if (!(await Book.exists({ _id: bookId }))) throw notFound('Book');
+  await BookCopy.insertMany(buildCopies(bookId, input));
+};
+
+/** Takes one copy out of the library, for example because it is lost or damaged. */
+export const removeCopy = async (bookId: string, copyId: string): Promise<void> => {
+  const copy = { _id: copyId, book: bookId };
+  const { deletedCount } = await BookCopy.deleteOne({ ...copy, status: COPY_STATUS.AVAILABLE });
+  if (deletedCount === 1) return;
+  if (!(await BookCopy.exists(copy))) throw notFound('Copy');
+  throw copyIsOut('A customer has this copy. Take it back before removing it');
 };
 
 /** Every copy of a book, with who has it and when it is due. For library staff only. */

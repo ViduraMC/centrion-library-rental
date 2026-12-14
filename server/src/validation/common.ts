@@ -10,6 +10,9 @@ export const objectId = z
 export const idParamsSchema = z.object({ id: objectId });
 export type IdParams = z.infer<typeof idParamsSchema>;
 
+export const copyParamsSchema = z.object({ id: objectId, copyId: objectId });
+export type CopyParams = z.infer<typeof copyParamsSchema>;
+
 export const paginationSchema = z.strictObject({
   page: z.coerce.number().int().min(1).max(FIELD_LIMITS.PAGE_MAX).default(1),
   // A limit above the maximum is lowered to the maximum instead of being rejected.
