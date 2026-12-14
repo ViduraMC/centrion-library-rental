@@ -8,6 +8,14 @@ export const AVAILABILITY = { ALL: 'all', AVAILABLE: 'available' } as const;
 
 export const COPY_STATUS = { AVAILABLE: 'available', RENTED: 'rented' } as const;
 
+/** Worked out from the copies that are still out and the due date, so it is never stored. */
+export const RENTAL_STATUS = {
+  ACTIVE: 'active',
+  OVERDUE: 'overdue',
+  RETURNED: 'returned',
+} as const;
+export type RentalStatus = (typeof RENTAL_STATUS)[keyof typeof RENTAL_STATUS];
+
 export const ROLES = { CUSTOMER: 'customer', ADMIN: 'admin' } as const;
 export type Role = (typeof ROLES)[keyof typeof ROLES];
 
@@ -55,4 +63,7 @@ export const FIELD_LIMITS = {
   SEARCH_MAX: 100,
   PAGE_MAX: 10_000,
   COPIES_PER_FORMAT_MAX: 100,
+  // Digits in a phone number. 15 is the international maximum (E.164).
+  PHONE_DIGITS_MIN: 9,
+  PHONE_DIGITS_MAX: 15,
 } as const;

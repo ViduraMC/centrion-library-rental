@@ -24,4 +24,5 @@ const requireCover: RequestHandler = (req, _res, next) => {
   next();
 };
 
-export const uploadCover: RequestHandler[] = [upload.single(COVER_FIELD), requireCover];
+export const uploadOptionalCover: RequestHandler = upload.single(COVER_FIELD);
+export const uploadCover: RequestHandler[] = [uploadOptionalCover, requireCover];

@@ -1,5 +1,5 @@
 import type { Request, RequestHandler } from 'express';
-import { ERROR_CODES, HTTP_STATUS, type Role } from '../constants/index.js';
+import { ERROR_CODES, HTTP_STATUS, ROLES, type Role } from '../constants/index.js';
 import { findUserByToken, type PublicUser } from '../services/auth.service.js';
 import { AppError } from '../utils/AppError.js';
 
@@ -41,3 +41,5 @@ export const currentUser = (req: Pick<Request, 'user'>): PublicUser => {
   if (!req.user) throw unauthenticated();
   return req.user;
 };
+
+export const requireAdmin: RequestHandler[] = [requireAuth, requireRole(ROLES.ADMIN)];

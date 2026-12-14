@@ -25,6 +25,7 @@ const bookCopySchema = new Schema(
 
 bookCopySchema.index({ book: 1, format: 1, status: 1 });
 bookCopySchema.index({ status: 1, format: 1, book: 1 });
+bookCopySchema.index({ order: 1 });
 
 export type BookCopyRecord = InferSchemaType<typeof bookCopySchema> & { _id: Types.ObjectId };
 
