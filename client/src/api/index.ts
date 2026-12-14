@@ -1,5 +1,16 @@
 import { request } from './client';
-import type { AppConfig, Book, Cart, CartItemInput, Order, Page, User } from './types';
+import type {
+  AppConfig,
+  Book,
+  BookCopy,
+  Cart,
+  CartItemInput,
+  Order,
+  Page,
+  Rental,
+  RentalSummary,
+  User,
+} from './types';
 
 interface Success<Data> {
   data: Data;
@@ -42,3 +53,21 @@ export const checkout = (body: { contactPhone: string; hasAcceptedTerms: boolean
   requestData<Order>('/orders', { method: 'POST', body });
 export const listOrders = (page: number) => request<Page<Order>>(`/orders?page=${page}`);
 export const getOrder = (id: string) => requestData<Order>(`/orders/${id}`);
+
+// Library staff only.
+export const createBook = (body: FormData) => requestData<Book>('/books', { method: 'POST', body });
+export const updateBook = (id: string, body: FormData) =>
+  requestData<Book>(`/books/${id}`, { method: 'PATCH', body });
+export const deleteBook = (id: string) => request<undefined>(`/books/${id}`, { method: 'DELETE' });
+export const listCopies = (bookId: string) => requestData<BookCopy[]>(`/books/${bookId}/copies`);
+export const addCopies = (bookId: string, body: { format: string; count: number }) =>
+  requestData<BookCopy[]>(`/books/${bookId}/copies`, { method: 'POST', body });
+export const removeCopy = (bookId: string, copyId: string) =>
+  request<undefined>(`/books/${bookId}/copies/${copyId}`, { method: 'DELETE' });
+
+export const getRentalSummary = () => requestData<RentalSummary>('/rentals/summary');
+export const listRentals = (query: URLSearchParams) =>
+  request<Page<Rental>>(`/rentals?${query.toString()}`);
+export const getRental = (id: string) => requestData<Rental>(`/rentals/${id}`);
+export const returnCopies = (rentalId: string, barcodes: string[]) =>
+  requestData<Rental>(`/rentals/${rentalId}/returns`, { method: 'POST', body: { barcodes } });

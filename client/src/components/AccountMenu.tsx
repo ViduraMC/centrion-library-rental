@@ -68,6 +68,11 @@ export const AccountMenu = ({ user }: { user: User }) => {
           <Link to="/orders" onClick={close}>
             My rentals
           </Link>
+          {user.role === 'admin' && (
+            <Link to="/admin/rentals" onClick={close}>
+              Library desk
+            </Link>
+          )}
           <button type="button" onClick={handleLogout}>
             Log out
           </button>

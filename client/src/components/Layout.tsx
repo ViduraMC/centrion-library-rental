@@ -30,6 +30,7 @@ export const Layout = () => {
               Books
             </NavLink>
             {user && <NavLink to="/orders">My rentals</NavLink>}
+            {user?.role === 'admin' && <NavLink to="/admin">Library desk</NavLink>}
           </nav>
           <div className="header-actions">
             <NavLink
