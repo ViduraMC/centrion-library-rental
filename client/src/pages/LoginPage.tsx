@@ -1,34 +1,45 @@
-import { Link, useLocation } from 'react-router';
+import { Link } from 'react-router';
 import { AuthForm } from '../components/AuthForm';
-import type { NavigationState } from '../components/Layout';
+import { TextField } from '../components/ui/TextField';
 import { useAuth } from '../context/AuthContext';
+import { useNavigationState } from '../hooks/useNavigationState';
+import { useForm } from '../hooks/useForm';
+import { checkEmail } from '../utils/validators';
 
 export const LoginPage = () => {
   const { login } = useAuth();
-  const state = useLocation().state as NavigationState | null;
+  const state = useNavigationState();
+  const form = useForm(
+    { email: '', password: '' },
+    {
+      email: checkEmail,
+      password: (value) => (value ? undefined : 'Enter your password'),
+    },
+  );
+
   return (
-    <>
-      <AuthForm
-        title="Log in"
-        onSubmit={(readField) =>
-          login({ email: readField('email'), password: readField('password') })
-        }
-      >
-        <label>
-          Email
-          <input type="email" name="email" autoComplete="email" required />
-        </label>
-        <label>
-          Password
-          <input type="password" name="password" autoComplete="current-password" required />
-        </label>
-      </AuthForm>
-      <p>
-        No account yet?{' '}
-        <Link to="/register" state={state}>
-          Register
-        </Link>
-      </p>
-    </>
+    <AuthForm
+      form={form}
+      title="Log in"
+      description="Welcome back. Your cart and rentals are waiting."
+      submitLabel="Log in"
+      onSubmit={login}
+      footer={
+        <>
+          New here?{' '}
+          <Link to="/register" state={state} className="strong-link">
+            Create an account
+          </Link>
+        </>
+      }
+    >
+      <TextField {...form.field('email')} label="Email" type="email" autoComplete="email" />
+      <TextField
+        {...form.field('password')}
+        label="Password"
+        type="password"
+        autoComplete="current-password"
+      />
+    </AuthForm>
   );
 };

@@ -1,59 +1,52 @@
-import { useState, type ReactNode } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router';
-import { getErrorMessage } from '../api/client';
+import type { ReactNode } from 'react';
+import { Navigate, useNavigate } from 'react-router';
 import { useAuth } from '../context/AuthContext';
-import type { NavigationState } from './Layout';
-import { StatusMessage } from './StatusMessage';
+import type { useForm } from '../hooks/useForm';
+import { useNavigationState, type NavigationState } from '../hooks/useNavigationState';
+import { PageHeader } from './ui/PageHeader';
+import { StatusMessage } from './ui/StatusMessage';
 
-interface AuthFormProps {
+interface AuthFormProps<Values extends object> {
+  form: ReturnType<typeof useForm<Values>>;
   title: string;
+  description: string;
+  submitLabel: string;
   children: ReactNode;
+  /** The link to the other form. */
+  footer: ReactNode;
   /** Resolves to a message to show on the next page, if there is one. */
-  onSubmit: (readField: (name: string) => string) => Promise<string | undefined>;
+  onSubmit: (values: Values) => Promise<string | undefined>;
 }
 
-/** The shared behaviour of the login and register pages. */
-export const AuthForm = ({ title, children, onSubmit }: AuthFormProps) => {
+/** The shared frame and behaviour of the login and register pages. */
+export const AuthForm = <Values extends object>(props: AuthFormProps<Values>) => {
+  const { form, title, description, submitLabel, children, footer, onSubmit } = props;
   const { user } = useAuth();
   const navigate = useNavigate();
-  const { from = '/' } = (useLocation().state ?? {}) as NavigationState;
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string>();
+  const { from = '/' } = useNavigationState();
 
-  const handleSubmit = async (form: HTMLFormElement) => {
-    const formData = new FormData(form);
-    const readField = (name: string) => {
-      const value = formData.get(name);
-      return typeof value === 'string' ? value : '';
-    };
-    setIsSubmitting(true);
-    setError(undefined);
-    try {
-      const state: NavigationState = { message: await onSubmit(readField) };
-      await navigate(from, { replace: true, state });
-    } catch (submitError) {
-      setError(getErrorMessage(submitError));
-      setIsSubmitting(false);
-    }
+  const handleValid = async (values: Values) => {
+    const state: NavigationState = { message: await onSubmit(values) };
+    await navigate(from, { replace: true, state });
   };
 
-  // While submitting, handleSubmit does the redirect so that it can pass on the message.
-  if (user && !isSubmitting) return <Navigate to={from} replace />;
+  // While submitting, handleValid does the redirect so that it can pass on the message.
+  if (user && !form.isSubmitting) return <Navigate to={from} replace />;
   return (
-    <form
-      className="auth-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void handleSubmit(event.currentTarget);
-      }}
-    >
-      <title>{`${title} | Library Rentals`}</title>
-      <h1>{title}</h1>
-      <StatusMessage error={error} />
-      {children}
-      <button type="submit" disabled={isSubmitting}>
-        {title}
-      </button>
-    </form>
+    <div className="auth">
+      <form className="card form" noValidate onSubmit={form.handleSubmit(handleValid)}>
+        <PageHeader title={title} description={description} />
+        <StatusMessage error={form.formError} />
+        {children}
+        <button
+          type="submit"
+          className="button button-primary button-wide"
+          disabled={form.isSubmitting}
+        >
+          {submitLabel}
+        </button>
+      </form>
+      <p className="auth-footer">{footer}</p>
+    </div>
   );
 };

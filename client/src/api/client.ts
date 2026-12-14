@@ -1,7 +1,10 @@
 const REQUEST_TIMEOUT_MS = 15_000;
 const API_URL = import.meta.env.VITE_API_URL;
 
-interface FieldError {
+/** Sent on window when the server no longer accepts the login cookie. */
+export const SESSION_ENDED_EVENT = 'session-ended';
+
+export interface FieldError {
   field: string;
   message: string;
 }
@@ -21,7 +24,7 @@ export class ApiError extends Error {
   }
 }
 
-const isFieldErrors = (details: unknown): details is FieldError[] =>
+export const isFieldErrors = (details: unknown): details is FieldError[] =>
   Array.isArray(details) &&
   details.every((detail) => typeof detail === 'object' && detail !== null && 'field' in detail);
 
@@ -40,16 +43,20 @@ export const request = async <Body>(
   path: string,
   { method = 'GET', body }: { method?: string; body?: unknown } = {},
 ): Promise<Body> => {
+  const isFormData = body instanceof FormData;
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, {
       method,
       credentials: 'include',
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      ...(body !== undefined && {
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      }),
+      // The browser sets the content type of a form itself, with the boundary it needs.
+      ...(isFormData && { body }),
+      ...(body !== undefined &&
+        !isFormData && {
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
     });
   } catch {
     throw new ApiError('NETWORK_ERROR', 'The server could not be reached. Please try again');
@@ -59,6 +66,7 @@ export const request = async <Body>(
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
     const { error } = (payload ?? {}) as ErrorBody;
+    if (error?.code === 'UNAUTHENTICATED') window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
     throw new ApiError(
       error?.code ?? 'UNKNOWN_ERROR',
       error?.message ?? 'Something went wrong. Please try again',
