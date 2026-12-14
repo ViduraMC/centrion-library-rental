@@ -5,12 +5,32 @@ export interface AppConfig {
   rentalDays: number;
   maxQuantityPerLine: number;
   maxCartLines: number;
+  rentalFeeMinCents: number;
+  rentalFeeMaxCents: number;
+  maxCoverSizeKb: number;
+  fieldLimits: FieldLimits;
+}
+
+/** The limits the server checks, so that forms can explain a problem before sending. */
+export interface FieldLimits {
+  NAME_MAX: number;
+  EMAIL_MAX: number;
+  PASSWORD_MIN: number;
+  PASSWORD_MAX_BYTES: number;
+  TITLE_MAX: number;
+  AUTHOR_MAX: number;
+  DESCRIPTION_MAX: number;
+  SEARCH_MAX: number;
+  COPIES_PER_FORMAT_MAX: number;
+  PHONE_DIGITS_MIN: number;
+  PHONE_DIGITS_MAX: number;
 }
 
 export interface User {
   id: string;
   name: string;
   email: string;
+  role: 'customer' | 'admin';
 }
 
 export interface FormatStock {
@@ -57,15 +77,44 @@ export interface OrderItem extends CartItemInput {
   author: string;
   rentalFeeCents: number;
   barcodes: string[];
+  /** The copies that have not been returned yet. */
+  barcodesOut: string[];
 }
+
+export type RentalStatus = 'active' | 'overdue' | 'returned';
 
 export interface Order {
   id: string;
+  status: RentalStatus;
+  contactPhone: string;
   items: OrderItem[];
   totalFeeCents: number;
   currency: string;
   orderDate: string;
   dueDate: string;
+}
+
+/** An order as the library staff see it. */
+export interface Rental extends Order {
+  customer: { id: string; name: string; email: string } | null;
+}
+
+export interface RentalSummary {
+  books: number;
+  copies: number;
+  copiesOut: number;
+  openRentals: number;
+  overdueRentals: number;
+}
+
+export interface BookCopy {
+  id: string;
+  barcode: string;
+  format: string;
+  status: 'available' | 'rented';
+  borrower: { id: string; name: string; email: string } | null;
+  orderId: string | null;
+  dueDate: string | null;
 }
 
 export interface PageMeta {
