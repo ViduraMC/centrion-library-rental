@@ -1,97 +1,106 @@
 import { useCallback } from 'react';
-import { useSearchParams } from 'react-router';
 import { listBooks } from '../api';
 import { BookCard } from '../components/BookCard';
-import { Pagination } from '../components/Pagination';
-import { StatusMessage } from '../components/StatusMessage';
+import { EmptyState } from '../components/ui/EmptyState';
+import { PageHeader } from '../components/ui/PageHeader';
+import { Pagination } from '../components/ui/Pagination';
+import { SearchInput } from '../components/ui/SearchInput';
+import { Select } from '../components/ui/Select';
+import { StatusMessage } from '../components/ui/StatusMessage';
 import { useConfig } from '../context/ConfigContext';
-import { useRequest } from '../utils/useRequest';
+import { pluralize } from '../utils/format';
+import { useFilters } from '../hooks/useFilters';
+import { useRequest } from '../hooks/useRequest';
 
-const SEARCH_MAX_LENGTH = 100;
+const SKELETON_COUNT = 10;
+const toOption = (value: string) => ({ value, label: value });
 
-/** The filters live in the URL, so a search can be shared and the back button works. */
 export const CatalogPage = () => {
-  const { categories, formats } = useConfig();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const query = searchParams.toString();
+  const { categories, formats, rentalDays, fieldLimits } = useConfig();
+  const { query, getFilter, setFilter, setSearch, clearFilters } = useFilters();
   const load = useCallback(() => listBooks(new URLSearchParams(query)), [query]);
-  const { data: result, error, isLoading } = useRequest(load);
+  const { data: result, error, isLoading, reload } = useRequest(load);
 
-  const applyFilters = (form: HTMLFormElement) => {
-    const params = new URLSearchParams();
-    for (const [name, value] of new FormData(form)) {
-      if (typeof value === 'string' && value.trim()) params.set(name, value.trim());
-    }
-    setSearchParams(params);
-  };
+  const search = getFilter('search');
+  const isFiltered = ['search', 'category', 'format', 'availability'].some(getFilter);
 
   return (
     <>
-      <title>Books | Library Rentals</title>
-      <h1>Books</h1>
-      <form
-        // Remounts the form when the URL changes, for example with the back button.
-        key={query}
-        className="filters"
-        role="search"
-        onSubmit={(event) => {
-          event.preventDefault();
-          applyFilters(event.currentTarget);
-        }}
-      >
-        <label>
-          Search
-          <input
-            type="search"
-            name="search"
-            maxLength={SEARCH_MAX_LENGTH}
-            placeholder="Title, author or description"
-            defaultValue={searchParams.get('search') ?? ''}
-          />
-        </label>
-        <label>
-          Category
-          <select name="category" defaultValue={searchParams.get('category') ?? ''}>
-            <option value="">All categories</option>
-            {categories.map((category) => (
-              <option key={category}>{category}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Format
-          <select name="format" defaultValue={searchParams.get('format') ?? ''}>
-            <option value="">All formats</option>
-            {formats.map((format) => (
-              <option key={format}>{format}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Availability
-          <select name="availability" defaultValue={searchParams.get('availability') ?? 'all'}>
-            <option value="all">All books</option>
-            <option value="available">Available now</option>
-          </select>
-        </label>
-        <button type="submit">Search</button>
-      </form>
+      <PageHeader
+        title="Books"
+        description={`Pick a book, choose a format and keep it for ${rentalDays} days.`}
+      />
+      <div className="toolbar">
+        <SearchInput
+          label="Search books"
+          placeholder="Search by title, author or description…"
+          maxLength={fieldLimits.SEARCH_MAX}
+          value={search}
+          onSearch={setSearch}
+        />
+        <Select
+          label="Category"
+          isLabelHidden
+          value={getFilter('category')}
+          options={[{ value: '', label: 'All categories' }, ...categories.map(toOption)]}
+          onChange={(value) => setFilter('category', value)}
+        />
+        <Select
+          label="Format"
+          isLabelHidden
+          value={getFilter('format')}
+          options={[{ value: '', label: 'All formats' }, ...formats.map(toOption)]}
+          onChange={(value) => setFilter('format', value)}
+        />
+        <Select
+          label="Availability"
+          isLabelHidden
+          value={getFilter('availability')}
+          options={[
+            { value: '', label: 'Any availability' },
+            { value: 'available', label: 'Available now' },
+          ]}
+          onChange={(value) => setFilter('availability', value)}
+        />
+      </div>
 
-      <StatusMessage error={error} isLoading={isLoading} />
+      <StatusMessage error={error} onRetry={reload} />
+      {!result && isLoading && (
+        <ul className="book-grid" aria-label="Loading books">
+          {Array.from({ length: SKELETON_COUNT }, (_, index) => (
+            <li key={index} className="skeleton-card" />
+          ))}
+        </ul>
+      )}
       {result && (
-        <>
-          <p role="status">
-            {result.meta.total === 0
-              ? 'No books match your search.'
-              : `${result.meta.total} ${result.meta.total === 1 ? 'book' : 'books'} found`}
-          </p>
+        <div className={isLoading ? 'is-refreshing' : undefined} aria-busy={isLoading}>
+          <div className="result-bar">
+            <p role="status">
+              {isLoading ? 'Searching…' : pluralize(result.meta.total, 'book')}
+              {!isLoading && search && ` for “${search}”`}
+            </p>
+            {isFiltered && (
+              <button
+                type="button"
+                className="button button-quiet button-small"
+                onClick={clearFilters}
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
+          {result.data.length === 0 && (
+            <EmptyState title="No books match your search">
+              Try fewer letters, another category or another format.
+            </EmptyState>
+          )}
           <ul className="book-grid">
             {result.data.map((book) => (
               <BookCard key={book.id} book={book} />
             ))}
           </ul>
           <Pagination {...result.meta} />
-        </>
+        </div>
       )}
     </>
   );

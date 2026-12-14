@@ -38,6 +38,7 @@ export const mergeCart = (items: CartItemInput[]) =>
     body: { items },
   });
 
-export const checkout = () => requestData<Order>('/orders', { method: 'POST' });
+export const checkout = (body: { contactPhone: string; hasAcceptedTerms: boolean }) =>
+  requestData<Order>('/orders', { method: 'POST', body });
 export const listOrders = (page: number) => request<Page<Order>>(`/orders?page=${page}`);
 export const getOrder = (id: string) => requestData<Order>(`/orders/${id}`);

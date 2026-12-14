@@ -1,11 +1,19 @@
 import { Link } from 'react-router';
+import { EmptyState } from '../components/ui/EmptyState';
+import { PageHeader } from '../components/ui/PageHeader';
 
 export const NotFoundPage = () => (
   <>
-    <title>Page not found | Library Rentals</title>
-    <h1>Page not found</h1>
-    <p>
-      <Link to="/">Back to the books</Link>
-    </p>
+    <PageHeader title="Page not found" />
+    <EmptyState
+      title="There is nothing at this address"
+      action={
+        <Link to="/" className="button button-primary">
+          Back to the books
+        </Link>
+      }
+    >
+      The link may be old or mistyped.
+    </EmptyState>
   </>
 );

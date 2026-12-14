@@ -1,5 +1,6 @@
 import { createContext, use, useEffect, useState, type ReactNode } from 'react';
 import * as api from '../api';
+import { SESSION_ENDED_EVENT } from '../api/client';
 import type { User } from '../api/types';
 import { clearGuestItems, readGuestItems } from '../utils/guestCart';
 
@@ -40,6 +41,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       // Not being logged in is normal here.
       .catch(() => undefined)
       .finally(() => setIsLoading(false));
+  }, []);
+
+  // The login can end while the app is open, because it expires after some time.
+  useEffect(() => {
+    const handleSessionEnd = () => setUser(null);
+    window.addEventListener(SESSION_ENDED_EVENT, handleSessionEnd);
+    return () => window.removeEventListener(SESSION_ENDED_EVENT, handleSessionEnd);
   }, []);
 
   const startSession = async (signIn: Promise<User>) => {

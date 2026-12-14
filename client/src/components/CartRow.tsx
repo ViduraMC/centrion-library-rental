@@ -1,8 +1,10 @@
 import { Link } from 'react-router';
-import { getCoverUrl } from '../api';
 import type { CartLine } from '../api/types';
 import { useConfig } from '../context/ConfigContext';
 import { formatMoney } from '../utils/format';
+import { BookCover } from './BookCover';
+import { Icon } from './ui/Icon';
+import { QuantityStepper } from './ui/QuantityStepper';
 
 interface CartRowProps {
   line: CartLine;
@@ -13,47 +15,45 @@ interface CartRowProps {
 
 export const CartRow = ({ line, isDisabled, onUpdate, onRemove }: CartRowProps) => {
   const { currency, maxQuantityPerLine } = useConfig();
-  const allowed = Math.min(line.availableCopies, maxQuantityPerLine);
-  // The saved quantity stays selectable, even if copies were rented out in the meantime.
-  const optionCount = Math.max(allowed, line.quantity);
-
   return (
-    <tr>
-      <td>
-        <img src={getCoverUrl(line.coverImageId)} alt="" width={48} height={72} />
-      </td>
-      <td>
-        <Link to={`/books/${line.bookId}`}>{line.title}</Link>
-        <br />
-        <span className="muted">{line.author}</span>
+    <li className="cart-row">
+      <BookCover coverImageId={line.coverImageId} size="medium" />
+      <div className="cart-row-details">
+        <Link to={`/books/${line.bookId}`} className="strong-link">
+          {line.title}
+        </Link>
+        <p className="muted">{line.author}</p>
+        <p className="muted">
+          {line.format} · {formatMoney(line.rentalFeeCents, currency)} per copy
+        </p>
         {line.quantity > line.availableCopies && (
-          <p className="out-of-stock">Only {line.availableCopies} available</p>
+          <p className="field-error">
+            {line.availableCopies === 0
+              ? 'No copies are available now. Please remove this book.'
+              : `Only ${line.availableCopies} available now. Please lower the quantity.`}
+          </p>
         )}
-      </td>
-      <td>{line.format}</td>
-      <td>
-        <select
-          aria-label={`Quantity of ${line.title}, ${line.format}`}
+      </div>
+      <strong className="amount">{formatMoney(line.lineTotalCents, currency)}</strong>
+      <div className="cart-row-actions">
+        <QuantityStepper
+          label={`Copies of ${line.title}, ${line.format}`}
           value={line.quantity}
-          disabled={isDisabled}
-          onChange={(event) => onUpdate(Number(event.target.value))}
-        >
-          {Array.from({ length: optionCount }, (_, index) => (
-            <option key={index}>{index + 1}</option>
-          ))}
-        </select>
-      </td>
-      <td className="amount">{formatMoney(line.lineTotalCents, currency)}</td>
-      <td>
+          max={Math.min(line.availableCopies, maxQuantityPerLine)}
+          isDisabled={isDisabled}
+          onChange={onUpdate}
+        />
         <button
           type="button"
+          className="button button-quiet button-small"
           disabled={isDisabled}
           aria-label={`Remove ${line.title}, ${line.format}`}
           onClick={onRemove}
         >
+          <Icon name="trash" size={18} />
           Remove
         </button>
-      </td>
-    </tr>
+      </div>
+    </li>
   );
 };

@@ -1,51 +1,58 @@
-import { Link, useLocation } from 'react-router';
+import { Link } from 'react-router';
 import { AuthForm } from '../components/AuthForm';
-import type { NavigationState } from '../components/Layout';
+import { TextField } from '../components/ui/TextField';
 import { useAuth } from '../context/AuthContext';
-
-const NAME_MAX_LENGTH = 100;
-const PASSWORD_MIN_LENGTH = 8;
+import { useConfig } from '../context/ConfigContext';
+import { useNavigationState } from '../hooks/useNavigationState';
+import { useForm } from '../hooks/useForm';
+import { checkEmail, checkNewPassword, checkText } from '../utils/validators';
 
 export const RegisterPage = () => {
   const { register } = useAuth();
-  const state = useLocation().state as NavigationState | null;
+  const { fieldLimits } = useConfig();
+  const state = useNavigationState();
+  const form = useForm(
+    { name: '', email: '', password: '', confirmPassword: '' },
+    {
+      name: (value) => checkText(value, 'your name', fieldLimits.NAME_MAX),
+      email: checkEmail,
+      password: (value) => checkNewPassword(value, fieldLimits),
+      confirmPassword: (value, { password }) =>
+        value === password ? undefined : 'The passwords are not the same',
+    },
+  );
+
   return (
-    <>
-      <AuthForm
-        title="Register"
-        onSubmit={(readField) =>
-          register({
-            name: readField('name'),
-            email: readField('email'),
-            password: readField('password'),
-          })
-        }
-      >
-        <label>
-          Name
-          <input name="name" autoComplete="name" maxLength={NAME_MAX_LENGTH} required />
-        </label>
-        <label>
-          Email
-          <input type="email" name="email" autoComplete="email" required />
-        </label>
-        <label>
-          Password (at least {PASSWORD_MIN_LENGTH} characters)
-          <input
-            type="password"
-            name="password"
-            autoComplete="new-password"
-            minLength={PASSWORD_MIN_LENGTH}
-            required
-          />
-        </label>
-      </AuthForm>
-      <p>
-        Already registered?{' '}
-        <Link to="/login" state={state}>
-          Log in
-        </Link>
-      </p>
-    </>
+    <AuthForm
+      form={form}
+      title="Create your account"
+      description="Rent books and follow your due dates in one place."
+      submitLabel="Create account"
+      onSubmit={({ name, email, password }) => register({ name, email, password })}
+      footer={
+        <>
+          Already registered?{' '}
+          <Link to="/login" state={state} className="strong-link">
+            Log in
+          </Link>
+        </>
+      }
+    >
+      <TextField {...form.field('name')} label="Full name" autoComplete="name" />
+      <TextField {...form.field('email')} label="Email" type="email" autoComplete="email" />
+      <TextField
+        {...form.field('password')}
+        label="Password"
+        type="password"
+        autoComplete="new-password"
+        hint={`At least ${fieldLimits.PASSWORD_MIN} characters`}
+      />
+      <TextField
+        {...form.field('confirmPassword')}
+        label="Repeat password"
+        type="password"
+        autoComplete="new-password"
+      />
+    </AuthForm>
   );
 };
